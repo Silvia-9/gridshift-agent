@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>GridShift: Real-Data Facility Energy Planner</title>
+  <link rel="stylesheet" href="gridshift_dashboard_v2.css">
+</head>
+<body>
+  <main>
+    <h1>GridShift <span style="font-size: 0.55em; font-weight: normal; color: var(--mut);">v2.0 Dataset Explorer</span></h1>
+    <p class="mut" id="facility-desc"></p>
+    <div class="meta-bar" id="meta-bar"></div>
+
+    <section id="dash">
+      <h2>Golden Week Scenario Dashboard</h2>
+      <div class="tabs" id="tabs"></div>
+      <div class="grid kp" id="kpi"></div>
+
+      <div class="grid two">
+        <div>
+          <h3>Weekly Energy Breakdown by System</h3>
+          <div id="dv"></div>
+        </div>
+        <div>
+          <h3>Scenarios Compared (Weekly Cost &amp; Peak Demand)</h3>
+          <div id="cmp"></div>
+        </div>
+      </div>
+
+      <div class="chart-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <h3 style="margin:0;">Hourly Load, Solar &amp; Grid Import Profile (168 Hours)</h3>
+          <span class="small mut">
+            <span style="color:#0b5c8a;">&#9632;</span> Grid Import (kW) &nbsp;
+            <span style="color:#e69f00;">&#9632;</span> Solar Output (kW) &nbsp;
+            <span style="color:#a8231b;">&#9632;</span> Blackout Window
+          </span>
+        </div>
+        <canvas id="profileChart" width="900" height="240" style="width:100%; height:240px; display:block;"></canvas>
+      </div>
+
+      <details style="margin-top:16px">
+        <summary>Tariff, Battery Dispatch &amp; Calculation Methodology</summary>
+        <pre id="work" style="white-space: pre-wrap; font-size: 0.85rem;"></pre>
+      </details>
+
+      <details style="margin-top:12px">
+        <summary>Inspect Hourly Time-Series Data (168 Intervals)</summary>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Local Interval End</th>
+                <th>Temp (&deg;C)</th>
+                <th>Site Load (kW)</th>
+                <th>Solar (kW)</th>
+                <th>Battery (+Chg/-Dis)</th>
+                <th>SoC (%)</th>
+                <th>Grid Import (kW)</th>
+                <th>Shed / Unserved (kW)</th>
+                <th>Cost ($)</th>
+              </tr>
+            </thead>
+            <tbody id="hourly-tbody"></tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+
+    <section id="simulator" style="margin-top: 24px;">
+      <h2>Interactive What-If Load &amp; Peak Simulator</h2>
+      <p class="mut small">Adjust device peak multipliers or battery reserve thresholds below to test custom facility operating parameters against the 600 kW grid limit and 445 kW demand ratchet floor.</p>
+      <div class="grid two">
+        <div>
+          <label class="f">HVAC Load Scaling (%) <input type="number" id="sim-hvac" value="100" min="0" max="200" step="5"></label>
+          <label class="f">Production Load Scaling (%) <input type="number" id="sim-prod" value="100" min="0" max="200" step="5"></label>
+          <label class="f">EV Charging Load Scaling (%) <input type="number" id="sim-ev" value="100" min="0" max="200" step="5"></label>
+        </div>
+        <div>
+          <label class="f">Peak-Shave Threshold (kW) <input type="number" id="sim-thresh" value="330" min="100" max="600" step="10"></label>
+          <label class="f">Grid Connection Limit (kW) <input type="number" id="sim-cap" value="600" min="200" max="1000" step="25"></label>
+          <div id="sim-result" style="margin-top: 10px; padding: 10px; background: var(--bg); border-radius: 6px; font-size: 0.9rem;"></div>
+        </div>
+      </div>
+    </section>
+
+    <p class="small mut" style="margin-top:16px">Data provenance: NREL ComStock AMY2018, NOAA LCD DFW Airport 2018, and NREL PVWatts (300 kW DC). Tariff values ($0.075/kWh energy, $8.50/kW demand, 80% 11-month ratchet) are MVP placeholders.</p>
+  </main>
+
+  <script>
+    /* GRIDSHIFT_DATASET */
+
+    const DS = window.GRIDSHIFT_DATASET;
+    const $ = id => document.getElementById(id);
+    const f0 = n => Math.round(n).toLocaleString('en-US');
+    const f1 = n => (Math.round(n * 10) / 10).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const usd = n => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    let selectedIdx = 0;
+
+    function initMeta() {
+      const fac = DS.config.facility;
+      $('facility-desc').textContent = `${fac.name} (${fac.type}) — ${fac.location} | ${fac.utility}`;
+      $('meta-bar').innerHTML = [
+        `Dataset v${DS.config.dataset_version}`,
+        `Grid Limit: ${fac.connection_capacity_kw} kW`,
+        `Solar Array: ${DS.config.solar.dc_capacity_kw} kW DC`,
+        `BESS: ${DS.config.battery.capacity_kwh} kWh / ${DS.config.battery.power_kw} kW`,
+        `Ratchet Floor: 445.0 kW`
+      ].map(t => `<span class="meta-pill">${t}</span>`).join('');
+    }
+
+    function drawChart(rows) {
+      const canvas = $('profileChart');
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const padL = 44, padR = 12, padT = 14, padB = 26;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+      const maxVal = 650;
+
+      // Grid lines
+      ctx.strokeStyle = '#d3dce4';
+      ctx.lineWidth = 1;
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.fillStyle = '#566776';
+      for (let v = 0; v <= 600; v += 150) {
+        const y = padT + plotH - (v / maxVal) * plotH;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(w - padR, y);
+        ctx.stroke();
+        ctx.fillText(v + ' kW', 4, y + 4);
+      }
+
+      // 600 kW limit line
+      const yCap = padT + plotH - (600 / maxVal) * plotH;
+      ctx.strokeStyle = '#a8231b';
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(padL, yCap);
+      ctx.lineTo(w - padR, yCap);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const stepX = plotW / (rows.length - 1);
+
+      // Highlight blackout hours
+      rows.forEach((r, idx) => {
+        if (r.blackout) {
+          const x = padL + idx * stepX;
+          ctx.fillStyle = 'rgba(168, 35, 27, 0.18)';
+          ctx.fillRect(x - stepX / 2, padT, stepX, plotH);
+        }
+      });
+
+      // Draw Solar area
+      ctx.fillStyle = 'rgba(230, 159, 0, 0.25)';
+      ctx.strokeStyle = '#e69f00';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(padL, padT + plotH);
+      rows.forEach((r, idx) => {
+        const x = padL + idx * stepX;
+        const y = padT + plotH - (r.solar_kw / maxVal) * plotH;
+        ctx.lineTo(x, y);
+      });
+      ctx.lineTo(padL + (rows.length - 1) * stepX, padT + plotH);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Draw Grid Import line
+      ctx.strokeStyle = '#0b5c8a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      rows.forEach((r, idx) => {
+        const x = padL + idx * stepX;
+        const y = padT + plotH - (r.grid_import_kw / maxVal) * plotH;
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // Day labels
+      ctx.fillStyle = '#566776';
+      rows.forEach((r, idx) => {
+        if (r.hour_ending_local === 12) {
+          const x = padL + idx * stepX;
+          ctx.fillText(r.day.slice(0, 3), x - 10, h - 8);
+        }
+      });
+    }
+
+    function render() {
+      const summaries = DS.scenario_summary;
+      const sc = summaries[selectedIdx];
+      const scKey = sc.scenario;
+      const cap = DS.config.facility.connection_capacity_kw;
+      const margin = cap - sc.peak_hourly_import_kw;
+
+      $('tabs').innerHTML = summaries.map((s, i) =>
+        `<button data-idx="${i}" aria-pressed="${i === selectedIdx}">${s.scenario_name}</button>`
+      ).join('');
+      document.querySelectorAll('#tabs button').forEach(b => {
+        b.onclick = () => { selectedIdx = +b.dataset.idx; render(); };
+      });
+
+      $('kpi').innerHTML =
+        `<div class="kpi"><span class="mut">Weekly Site Load</span><b>${f1(sc.site_load_kwh)} kWh</b><span class="small mut">Solar offset: ${f1(sc.solar_kwh)} kWh</span></div>` +
+        `<div class="kpi"><span class="mut">Weekly Energy + Demand Est.</span><b>${usd(sc.energy_cost_week_usd + sc.monthly_demand_charge_usd_F11)}</b><span class="small mut">Energy: ${usd(sc.energy_cost_week_usd)} | Demand: ${usd(sc.monthly_demand_charge_usd_F11)}</span></div>` +
+        `<div class="kpi"><span class="mut">Peak Hourly Grid Import</span><b>${f1(sc.peak_hourly_import_kw)} kW</b><span class="status ${margin >= 0 ? 'okc' : 'badc'}">${margin >= 0 ? 'Within 600 kW limit by ' + f1(margin) + ' kW' : 'Over limit by ' + f1(-margin) + ' kW'}</span></div>` +
+        `<div class="kpi"><span class="mut">Billed Demand (F09) &amp; Resilience</span><b>${f1(sc.billing_kw_F09)} kW</b><span class="small mut">${sc.blackout_hours > 0 ? sc.blackout_hours + 'h blackout (' + f1(sc.unserved_kwh) + ' kWh unserved)' : 'Min Battery SoC: ' + f1(sc.battery_min_soc_pct) + '%'}</span></div>`;
+
+      const devMap = DS.device_breakdown[scKey];
+      const devEntries = Object.entries(devMap).sort((a, b) => b[1] - a[1]);
+      const totLoad = sc.site_load_kwh || 1;
+      $('dv').innerHTML = devEntries.map(([name, kwh]) => {
+        const pct = (kwh / totLoad) * 100;
+        return `<div class="hb"><span>${name}</span><div class="bar"><i style="width:${pct}%"></i></div><em>${f1(kwh)} kWh (${Math.round(pct)}%)</em></div>`;
+      }).join('');
+
+      const maxCost = Math.max(...summaries.map(s => s.energy_cost_week_usd + s.monthly_demand_charge_usd_F11)) || 1;
+      const maxPeak = 650;
+      $('cmp').innerHTML =
+        '<p class="small mut" style="margin:0">Combined Weekly Energy + Monthly Demand Cost ($)</p>' +
+        summaries.map(s => {
+          const tot = s.energy_cost_week_usd + s.monthly_demand_charge_usd_F11;
+          return `<div class="hb"><span>${s.scenario_name}</span><div class="bar"><i style="width:${(tot / maxCost) * 100}%"></i></div><em>${usd(tot)}</em></div>`;
+        }).join('') +
+        `<p class="small mut" style="margin:12px 0 0">Peak Grid Import vs. ${cap} kW Connection Limit (marker)</p>` +
+        summaries.map(s => {
+          return `<div class="hb"><span>${s.scenario_name}</span><div class="bar"><i class="${s.peak_hourly_import_kw > cap ? 'o' : ''}" style="width:${Math.min(100, (s.peak_hourly_import_kw / maxPeak) * 100)}%"></i><u style="left:${(cap / maxPeak) * 100}%"></u></div><em>${f1(s.peak_hourly_import_kw)} kW</em></div>`;
+        }).join('');
+
+      $('work').textContent =
+        `Scenario: ${sc.scenario_name} (Week starting ${sc.week_start_local})
+` +
+        `Weather: Mean ${sc.mean_temperature_c} °C, Max ${sc.max_temperature_c} °C
+
+` +
+        `Energy Balance:
+` +
+        `  Total Site Load:    ${f1(sc.site_load_kwh)} kWh
+` +
+        `  Solar Generation:   ${f1(sc.solar_kwh)} kWh
+` +
+        `  Net Grid Import:    ${f1(sc.grid_import_kwh)} kWh (Export: ${f1(sc.export_kwh)} kWh)
+` +
+        `  Weekly Energy Cost: ${f1(sc.grid_import_kwh)} kWh × $0.075/kWh = ${usd(sc.energy_cost_week_usd)}
+
+` +
+        `Demand & Ratchet Mechanics:
+` +
+        `  Peak Hourly Import: ${f1(sc.peak_hourly_import_kw)} kW (at ${sc.peak_hour_local})
+` +
+        `  Est. 15-min Peak (F08): ${f1(sc.peak_hourly_import_kw)} kW × 1.10 = ${f1(sc.est_billing_peak_kw_F08)} kW
+` +
+        `  11-Month Ratchet Floor (80%): ${f1(sc.ratchet_floor_kw)} kW
+` +
+        `  Effective Billing Demand (F09): max(${f1(sc.est_billing_peak_kw_F08)}, ${f1(sc.ratchet_floor_kw)}) = ${f1(sc.billing_kw_F09)} kW (${sc.ratchet_binding ? 'Ratchet Binding' : 'New Peak Binding'})
+` +
+        `  Monthly Demand Charge (F11): ${f1(sc.billing_kw_F09)} kW × $8.50/kW = ${usd(sc.monthly_demand_charge_usd_F11)}`;
+
+      const rows = DS.hourly_series[scKey];
+      drawChart(rows);
+
+      $('hourly-tbody').innerHTML = rows.map(r => {
+        const battFlow = r.battery_charge_kw > 0 ? `+${f1(r.battery_charge_kw)}` : (r.battery_discharge_kw > 0 ? `-${f1(r.battery_discharge_kw)}` : '0.0');
+        const shedUnserved = (r.load_shed_kw + r.unserved_kw) > 0 ? `${f1(r.load_shed_kw)} / ${f1(r.unserved_kw)}` : '—';
+        return `<tr class="${r.blackout ? 'blackout-row' : ''}">` +
+          `<td>${r.interval_end_local.replace('T', ' ').slice(0, 16)}</td>` +
+          `<td>${f1(r.temperature_c)}</td>` +
+          `<td>${f1(r.site_load_kw)}</td>` +
+          `<td>${f1(r.solar_kw)}</td>` +
+          `<td>${battFlow}</td>` +
+          `<td>${f1(r.soc_end_pct)}%</td>` +
+          `<td><b>${f1(r.grid_import_kw)}</b></td>` +
+          `<td>${shedUnserved}</td>` +
+          `<td>${usd(r.energy_cost_usd)}</td>` +
+        `</tr>`;
+      }).join('');
+
+      updateSim();
+    }
+
+    function updateSim() {
+      const sc = DS.scenario_summary[selectedIdx];
+      const hvacPct = (+$('sim-hvac').value || 0) / 100;
+      const prodPct = (+$('sim-prod').value || 0) / 100;
+      const evPct = (+$('sim-ev').value || 0) / 100;
+      const thresh = +$('sim-thresh').value || 330;
+      const cap = +$('sim-cap').value || 600;
+
+      const dev = DS.device_breakdown[sc.scenario];
+      const deltaKwh = dev["HVAC"] * (hvacPct - 1) + dev["Production Machinery"] * (prodPct - 1) + dev["EV Chargers"] * (evPct - 1);
+      const simImportKwh = Math.max(0, sc.grid_import_kwh + deltaKwh);
+      const scaleRatio = sc.site_load_kwh > 0 ? (sc.site_load_kwh + deltaKwh) / sc.site_load_kwh : 1;
+      const estPeak = Math.max(0, Math.min(sc.peak_hourly_import_kw * scaleRatio, Math.max(thresh, sc.peak_hourly_import_kw * scaleRatio - 40)));
+      const estF08 = estPeak * 1.1;
+      const billingKw = Math.max(estF08, 445.0);
+      const totalEstCost = simImportKwh * 0.075 + billingKw * 8.50;
+
+      $('sim-result').innerHTML =
+        `<strong>Simulated Weekly Grid Import:</strong> ${f1(simImportKwh)} kWh<br>` +
+        `<strong>Estimated Peak Import:</strong> ${f1(estPeak)} kW (F08 15-min: ${f1(estF08)} kW) — <span style="color:${estPeak <= cap ? 'var(--ok)' : 'var(--bad)'}"><b>${estPeak <= cap ? 'Within Limit' : 'Exceeds Limit'}</b></span><br>` +
+        `<strong>Effective Billed Demand (with 445 kW ratchet):</strong> ${f1(billingKw)} kW<br>` +
+        `<strong>Projected Weekly Energy + Monthly Demand Cost:</strong> ${usd(totalEstCost)}`;
+    }
+
+    ['sim-hvac', 'sim-prod', 'sim-ev', 'sim-thresh', 'sim-cap'].forEach(id => {
+      $(id).addEventListener('input', updateSim);
+    });
+
+    initMeta();
+    render();
+  </script>
+</body>
+</html>

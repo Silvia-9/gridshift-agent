@@ -1,0 +1,26 @@
+check,passed,detail
+Energy balance closes every hour (baseline year),True,0.0
+SoC within floor and capacity (baseline year),True,100.0..500.0
+SoC step follows F05 (baseline year),True,0.0096
+Battery power within rating (baseline year),True,250
+No simultaneous charge and discharge (baseline year),True,
+Energy balance closes every hour (blackout year),True,0.0
+SoC within floor and capacity (blackout year),True,100.0..500.0
+SoC step follows F05 (blackout year),True,0.0096
+Battery power within rating (blackout year),True,250
+No simultaneous charge and discharge (blackout year),True,
+Grid import = 0 in blackout hours,True,4
+Blackout run identical to baseline before blackout day,True,
+8760 hours in the year,True,8760
+DST spring-forward day has 23 hours (2018-03-11),True,23
+DST fall-back day has 25 hours (2018-11-04),True,25
+168 intervals per scenario week,True,"{'grid_restriction': 168, 'heatwave': 168, 'normal': 168}"
+ComStock hours missing after alignment (filled),True,1
+NOAA temperature hours interpolated,True,2
+Temperature within plausible DFW range (-15 to 45 C),True,-10.6..42.2
+Solar 0 between 22:00 and 05:00 local,True,
+Solar never above AC rating (250 kW),True,250.0
+Device sum equals site load,True,
+Device loads never above rated kW,True,
+Scenario invariance: grid restriction inputs equal heatwave inputs,True,
+"Meter feed planted issues present (2 missing, 1 duplicate, 8h stuck)",True,167

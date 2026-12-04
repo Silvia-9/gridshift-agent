@@ -1,0 +1,26 @@
+{
+  "_comment": "GridShift supplemental assumptions. NOT part of Joseph's v2.0 data package. Every value here carries provenance and is never presented as verified hardware or tariff fact.",
+  "battery_can_island": {
+    "value": "unknown",
+    "provenance": "unverified",
+    "note": "facility_config.json has no battery islanding flag; only the grid_restriction scenario text says 'battery only'."
+  },
+  "reference_compat": {
+    "battery_blackout_discharge": true,
+    "provenance": "assumed",
+    "note": "REFERENCE-COMPATIBILITY ASSUMPTION ONLY: reproduces Joseph's blackout battery discharge for regression. This is NOT verified hardware capability and results using it are not confirmed real-world backup."
+  },
+  "ratchet_exception_threshold_kw": {
+    "value": 20.0,
+    "provenance": "user-specified (approved 2026-11-18); not present in Joseph's config",
+    "note": "The 80% ratchet is not applied when the applicable prior 11-month peak is <= this value."
+  },
+  "nominal_interval_hours": {
+    "value": 1.0,
+    "provenance": "dataset declares hourly intervals (README, data_dictionary)"
+  },
+  "stuck_meter_min_run_intervals": {
+    "value": 4,
+    "provenance": "engineering default; runs equal to the peak-shave threshold are treated as expected plateaus"
+  }
+}

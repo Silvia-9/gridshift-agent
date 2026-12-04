@@ -1,0 +1,14 @@
+{
+    "data/scenario_inputs_hourly.csv":  "af4533ecea60a4774f0df4603b8caa4db2b8b6dfc2539b6a761306c37aa6b656",
+    "data/validation_report.csv":  "0fb296b0adb05e768dcc9d4823ed928697a5ddd6feaeca7d2e81494cb00fb91f",
+    "data/scenario_summary.csv":  "89834befdfe1756c7c2f9bdde4e37bfef6d608272c9d4d97db16a089c8ee99f7",
+    "data/golden_week_outputs_hourly.csv":  "d5e2c4dc0bafbd4751fb4499e7ee648c7ac76c00c105df37ec3bdc755361a2ac",
+    "data/README.md":  "c1d93955786646fef25383c9d2f6c403df4c06959aae90b09011656572680343",
+    "data/meter_feed_raw.csv":  "511090fa8294fc251d17c7dfc0e4edbd518035d3fabaf38c9e89a242cd19d616",
+    "data/gridshift_dataset.json":  "e9357e8ec3dc420c40496bd2ea5481cc1797f9b066d3ee7e2de214edf957ee88",
+    "data/annual_baseline_hourly_2018.csv":  "3dfde522c885b9c73c55d62601c08bb9327d429216471deb252ca1670c3b21c7",
+    "data/facility_config.json":  "89e69d0b1348ecc2eed488f457b7955507d945709e60400c09699083fe468590",
+    "scripts/build_gridshift_data_v2.py":  "edf8c7324b2addeab9c823c1c7faf40471e0ba6790e94efdb59862d459a1f043",
+    "data/bill_history.csv":  "b193e2aa552b749360c3d100db588340e6381a7e96cebf857eadf893d82d1c2d",
+    "data/data_dictionary.csv":  "47f692f5da33571048f0e0871b10a1d5dd14fc83e4c3a9f6e31093f7e9743396"
+}

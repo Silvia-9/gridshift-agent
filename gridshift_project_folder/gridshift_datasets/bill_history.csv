@@ -1,0 +1,13 @@
+billing_month,billed_peak_kw_15min,energy_kwh,power_factor,provenance
+2017-07,462.9,145414.0,0.91,Modelled from same month of 2018 (proxy for 2017); power factor assumed
+2017-08,556.2,148655.0,0.91,Modelled from same month of 2018 (proxy for 2017); power factor assumed
+2017-09,485.8,123328.0,0.91,Modelled from same month of 2018 (proxy for 2017); power factor assumed
+2017-10,416.5,125779.0,0.93,Modelled from same month of 2018 (proxy for 2017); power factor assumed
+2017-11,450.9,112157.0,0.93,Modelled from same month of 2018 (proxy for 2017); power factor assumed
+2017-12,363.0,107963.0,0.93,Modelled from same month of 2018 (proxy for 2017); power factor assumed
+2018-01,407.6,114616.0,0.93,Modelled from 2018 data; power factor assumed
+2018-02,363.0,102975.0,0.93,Modelled from 2018 data; power factor assumed
+2018-03,363.0,112809.0,0.93,Modelled from 2018 data; power factor assumed
+2018-04,363.0,106000.0,0.93,Modelled from 2018 data; power factor assumed
+2018-05,438.2,134208.0,0.93,Modelled from 2018 data; power factor assumed
+2018-06,526.0,141898.0,0.91,Modelled from 2018 data; power factor assumed

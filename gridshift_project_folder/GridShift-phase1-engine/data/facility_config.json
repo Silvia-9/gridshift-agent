@@ -1,0 +1,173 @@
+{
+  "dataset_version": "2.0",
+  "generated_on": "2026-11-15",
+  "data_basis": "Real public data (NREL ComStock AMY2018, NOAA LCD 2018, NREL PVWatts) scaled to an assumed facility; production, EV and tariff values are assumptions",
+  "facility": {
+    "name": "GridShift Demo Facility",
+    "type": "Light industrial site with offices",
+    "location": "Dallas-Fort Worth, Texas",
+    "utility": "Oncor (delivery), ERCOT market",
+    "timezone": "America/Chicago",
+    "currency": "USD",
+    "metering": "Main meter only, hourly, net of solar",
+    "connection_capacity_kw": 600,
+    "holidays_2018": [
+      "2018-01-01",
+      "2018-05-28",
+      "2018-07-04",
+      "2018-09-03",
+      "2018-11-22",
+      "2018-12-25"
+    ]
+  },
+  "time_conventions": {
+    "output": "Every timestamp marks the END of its hourly interval. interval_end_utc is the key; interval_end_local is America/Chicago with offset (CDT -05:00 in summer, CST -06:00 in winter).",
+    "comstock_source": "Labelled EST (UTC-5), 15-min, interval ending. Confirmed by exterior lighting switching on at local sunset in July and December.",
+    "noaa_lcd_source": "Local Standard Time (UTC-6) all year; FM-15 observations at about :53, assigned to the hour ending at the next full hour.",
+    "pvwatts_source": "Local Standard Time (UTC-6), hour beginning. Confirmed by output centred on solar noon (about 12:34 CST)."
+  },
+  "sources": [
+    {
+      "input": "HVAC, lighting, other load shapes",
+      "source": "NREL ComStock AMY2018, Texas state aggregate, all commercial building types",
+      "url": "https://comstock.nlr.gov/",
+      "provenance": "Modelled by NREL (calibrated); scaled to facility ratings",
+      "hvac_end_uses": "cooling, fans, pumps, heat rejection, heat recovery, heating",
+      "lighting_end_uses": "interior and exterior lighting",
+      "other_end_uses": "interior equipment, water systems, refrigeration"
+    },
+    {
+      "input": "Outdoor temperature",
+      "source": "NOAA Local Climatological Data, DFW Airport (USW00003927), 2018, FM-15 hourly",
+      "url": "https://www.ncei.noaa.gov/",
+      "provenance": "Measured",
+      "hours_interpolated": 2
+    },
+    {
+      "input": "Solar output",
+      "source": "NREL PVWatts, DFW Airport, 300 kW DC, fixed roof mount, tilt 20, azimuth 180, losses 14.08%, DC/AC 1.2",
+      "url": "https://pvwatts.nlr.gov/",
+      "provenance": "Modelled (typical meteorological year, not actual 2018 weather)",
+      "file_metadata": {
+        "Requested Location": "DFW Airport",
+        "Solar Resource Data Location": "NSRDB Lat/Lng: 32.89, -97.06",
+        "DC System Size (kW)": "300",
+        "Array Tilt (deg)": "20",
+        "Array Azimuth (deg)": "180",
+        "System Losses (%)": "14.08",
+        "DC to AC Size Ratio": "1.2"
+      }
+    },
+    {
+      "input": "Production machinery, EV charging",
+      "source": "Shift and arrival schedules (assumption)",
+      "provenance": "Estimate"
+    }
+  ],
+  "devices": [
+    {
+      "id": "hvac",
+      "name": "HVAC",
+      "rated_kw": 220,
+      "shape": "ComStock HVAC end uses, scaled so the 2018 maximum hour = rated kW",
+      "flexibility": "Weather-driven",
+      "critical_share_in_blackout": 0.3
+    },
+    {
+      "id": "lighting",
+      "name": "Lighting",
+      "rated_kw": 60,
+      "shape": "ComStock lighting, scaled to rated kW",
+      "flexibility": "Fixed schedule",
+      "critical_share_in_blackout": 0.3
+    },
+    {
+      "id": "production",
+      "name": "Production machinery",
+      "rated_kw": 250,
+      "shape": "Weekdays 07-19 at 80% (60% 12-13), Saturdays 07-13 at 60%, otherwise 4% standby; holidays standby",
+      "flexibility": "Fixed",
+      "critical_share_in_blackout": 1.0
+    },
+    {
+      "id": "ev",
+      "name": "EV chargers",
+      "rated_kw": 86.4,
+      "units": 12,
+      "kw_per_unit": 7.2,
+      "shape": "Weekday workplace charging: 30% 07-08, 60% 08-12, 40% 12-14, 20% 14-17; weekends 5% 09-15",
+      "flexibility": "Shiftable",
+      "critical_share_in_blackout": 0.0
+    },
+    {
+      "id": "other",
+      "name": "Other / unmetered",
+      "rated_kw": 25,
+      "shape": "ComStock equipment and water systems, scaled to rated kW",
+      "flexibility": "Fixed",
+      "critical_share_in_blackout": 1.0
+    }
+  ],
+  "battery": {
+    "capacity_kwh": 500,
+    "power_kw": 250,
+    "charge_efficiency": 0.94,
+    "discharge_efficiency": 0.94,
+    "round_trip_efficiency": 0.8836,
+    "reserve_floor_pct": 20,
+    "soc_on_2018_01_01_pct": 80,
+    "provenance": "Datasheet values assumed"
+  },
+  "solar": {
+    "dc_capacity_kw": 300,
+    "can_run_islanded": false
+  },
+  "tariff": {
+    "demand_window": "Highest 15-minute interval in the billing month (Oncor)",
+    "ratchet_pct": 80,
+    "ratchet_lookback_months": 11,
+    "peak_uplift_factor_hourly_to_15min": 1.1,
+    "energy_rate_usd_per_kwh": 0.075,
+    "demand_charge_usd_per_kw": 8.5,
+    "fixed_charges_usd_per_month": 50.0,
+    "power_factor_assumed": 0.9,
+    "notes": "Energy rate, demand charge and fixed charges are PLACEHOLDERS. 4CP transmission charges not modelled."
+  },
+  "battery_dispatch_rule": {
+    "peak_shave_threshold_kw": 330.0,
+    "grid_charging_hours_local": "00:00-06:00",
+    "description": "Discharge when net load (load - solar) exceeds the threshold; charge from solar surplus, and from the grid overnight without exceeding the threshold. On the blackout day the battery is held in reserve (no discharge) and charged to full beforehand.",
+    "threshold_method": "Lowest import level the battery's usable energy (376 kWh) can hold on a summer weekday; 75th percentile of June-August 2018 weekdays, rounded up to 10 kW"
+  },
+  "scenarios": [
+    {
+      "id": "normal",
+      "name": "Normal peak",
+      "week_start_local": "2018-07-09T00:00",
+      "week_end_local": "2018-07-16T00:00",
+      "basis": "Real typical July week (highs up to 37.2 C)",
+      "blackout": null
+    },
+    {
+      "id": "heatwave",
+      "name": "Heatwave",
+      "week_start_local": "2018-07-16T00:00",
+      "week_end_local": "2018-07-23T00:00",
+      "basis": "Real heatwave week (highs 38.3 to 42.2 C), hottest week of summer 2018",
+      "blackout": null
+    },
+    {
+      "id": "grid_restriction",
+      "name": "Grid restriction (blackout)",
+      "week_start_local": "2018-07-16T00:00",
+      "week_end_local": "2018-07-23T00:00",
+      "basis": "Heatwave week plus a hypothetical blackout",
+      "blackout": {
+        "start_local": "2018-07-18T14:00",
+        "end_local": "2018-07-18T18:00",
+        "hours": 4,
+        "load_policy": "Shed non-critical load; battery only (solar cannot run islanded)"
+      }
+    }
+  ]
+}

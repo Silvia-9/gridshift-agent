@@ -1,0 +1,4 @@
+scenario,scenario_name,week_start_local,max_temperature_c,mean_temperature_c,site_load_kwh,solar_kwh,grid_import_kwh,export_kwh,peak_hourly_import_kw,peak_hour_local,est_billing_peak_kw_F08,ratchet_floor_kw,billing_kw_F09,ratchet_binding,energy_cost_week_usd,monthly_demand_charge_usd_F11,over_capacity_hours,blackout_hours,load_shed_kwh,unserved_kwh,battery_min_soc_pct
+normal,Normal peak,2018-07-09T00:00,37.2,29.2,42252.2,8573.3,33813.5,0.0,330.0,2018-07-09T08:00-05:00,363.0,445.0,445.0,True,2536.02,3782.5,0,0,0.0,0.0,33.1
+heatwave,Heatwave,2018-07-16T00:00,42.2,34.4,45235.2,9691.7,35920.7,140.1,420.8,2018-07-16T12:00-05:00,462.9,445.0,462.9,False,2693.97,3934.65,0,0,0.0,0.0,20.0
+grid_restriction,Grid restriction (blackout),2018-07-16T00:00,42.2,34.4,45235.2,9101.2,35130.1,140.1,420.8,2018-07-16T12:00-05:00,462.9,445.0,462.9,False,2634.68,3934.65,0,4,646.3,745.3,20.0

@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>GridShift: monthly energy planner</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <h1>GridShift</h1>
+    <p class="mut">Plan next month’s energy use for your building’s shared systems before the bill or a power shortage arrives.</p>
+    <p><span class="badge">Example numbers: replace them with your own</span></p>
+
+    <section id="dash">
+      <h2>Dashboard</h2>
+      <div class="tabs" id="tabs"></div>
+      <div class="grid kp" id="kpi"></div>
+      <div class="grid two">
+        <div>
+          <h3>Where the energy goes</h3>
+          <div id="dv"></div>
+        </div>
+        <div>
+          <h3>Scenarios compared</h3>
+          <div id="cmp"></div>
+        </div>
+      </div>
+      <details style="margin-top:16px">
+        <summary>How these numbers were worked out</summary>
+        <pre id="work"></pre>
+      </details>
+    </section>
+
+    <section id="agent">
+      <h2>Ask the energy assistant</h2>
+      <p class="mut small">Ask in plain English. The assistant reads your plan and can test what-ifs without changing your inputs.</p>
+      <div class="tabs" id="sug"></div>
+      <div class="row" style="margin-bottom:0">
+        <input id="q" type="text" aria-label="Your question" placeholder="For example: what if we cut EV charging to 70%?">
+        <button class="p" id="ask">Ask</button>
+        <button id="stop" hidden>Stop</button>
+      </div>
+      <div id="ans" aria-live="polite"></div>
+    </section>
+
+    <details>
+      <summary>Edit your plan</summary>
+      <div class="grid two" style="margin-top:12px">
+        <div>
+          <div class="tw">
+            <table id="dev">
+              <thead>
+                <tr>
+                  <th>Device</th>
+                  <th>Power (kW)</th>
+                  <th>Hours a day</th>
+                  <th>Days a month</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <h3>Battery (BESS)</h3>
+          <div id="bess"></div>
+        </div>
+        <div>
+          <h3 style="margin-top:0">Building</h3>
+          <div id="bld"></div>
+        </div>
+      </div>
+      <h3>Scenarios</h3>
+      <p class="mut small">Each device’s power as a percentage of normal. “Running together” is how much of the total load peaks at the same moment.</p>
+      <div class="tw">
+        <table id="sc"></table>
+      </div>
+      <div id="warn" role="alert"></div>
+      <div class="row" style="margin-top:12px">
+        <button id="reset">Reset to examples</button>
+      </div>
+    </details>
+
+    <p class="small mut" style="margin-top:16px">Peak demand = total power × share running together. The battery lowers the peak using only energy above its reserve, and moves energy in time rather than saving it. Losses, time-of-use pricing and standing charges are not included. Check your tariff with your supplier.</p>
+  </main>
+
+  <script>
+    const EX = () => ({
+      dev: [
+        { n: 'HVAC system', kw: 60, h: 10, d: 30 },
+        { n: 'EV fast-charge stations', kw: 90, h: 4, d: 30 },
+        { n: 'Production machinery', kw: 40, h: 8, d: 22 },
+        { n: 'Facility lighting', kw: 25, h: 12, d: 30 }
+      ],
+      bess: { max: 30, usable: 100, reserve: 30, win: 3 },
+      set: { price: 28, cap: 200, hh: 120 },
+      sn: ['Baseline', 'Efficiency upgrade', 'Peak stress'],
+      pct: [
+        [100, 100, 100, 100],
+        [80, 100, 100, 50],
+        [130, 100, 100, 100]
+      ],
+      sim: [70, 70, 100]
+    });
+
+    let S = EX(), dsel = 0;
+    const $ = id => document.getElementById(id);
+    const f0 = n => Math.round(n).toLocaleString('en-GB');
+    const f1 = n => (Math.round(n * 10) / 10).toLocaleString('en-GB');
+    const gbp = n => '£' + f0(n);
+    const num = (v, fn) => `<input type="number" step="any" value="${v}" oninput="${fn}(this.value)">`;
+
+    const setD = (i, k, v) => { S.dev[i][k] = +v; run(); };
+    const setB = (k, v) => { S.bess[k] = +v; run(); };
+    const setG = (k, v) => { S.set[k] = +v; run(); };
+    const setP = (i, j, v) => { S.pct[i][j] = +v; run(); };
+    const setS = (i, v) => { S.sim[i] = +v; run(); };
+
+    function build() {
+      $('dev').tBodies[0].innerHTML = S.dev.map((x, i) =>
+        `<tr><td>${x.n}</td>` +
+        ['kw', 'h', 'd'].map(k => `<td>${num(x[k], `setD.bind(null,${i},'${k}')`)}</td>`).join('') +
+        '</tr>'
+      ).join('');
+
+      $('bess').innerHTML = [
+        ['Max discharge (kW)', 'max'],
+        ['Usable capacity (kWh)', 'usable'],
+        ['Reserve to keep (kWh)', 'reserve'],
+        ['Peak window (hours)', 'win']
+      ].map(([l, k]) => `<label class="f">${l}${num(S.bess[k], `setB.bind(null,'${k}')`)}</label>`).join('');
+
+      $('bld').innerHTML = [
+        ['Electricity price (pence per kWh)', 'price'],
+        ['Building power limit (kW)', 'cap'],
+        ['Number of households', 'hh']
+      ].map(([l, k]) => `<label class="f">${l}${num(S.set[k], `setG.bind(null,'${k}')`)}</label>`).join('');
+
+      let t = '<thead><tr><th></th>' + S.sn.map(s => `<th>${s}</th>`).join('') + '</tr></thead><tbody>';
+      S.dev.forEach((x, j) => {
+        t += `<tr><td>${x.n} (%)</td>` +
+          S.sn.map((s, i) => `<td>${num(S.pct[i][j], `setP.bind(null,${i},${j})`)}</td>`).join('') +
+          '</tr>';
+      });
+      $('sc').innerHTML = t +
+        '<tr><td>Running together (%)</td>' +
+        S.sn.map((s, i) => `<td>${num(S.sim[i], `setS.bind(null,${i})`)}</td>`).join('') +
+        '</tr></tbody>';
+    }
+
+    function calc(i) {
+      const rows = S.dev.map((x, j) => {
+        const kw = x.kw * S.pct[i][j] / 100;
+        const day = kw * x.h;
+        return { n: x.n, kw, h: x.h, d: x.d, mo: day * x.d };
+      });
+      const kwh = rows.reduce((a, r) => a + r.mo, 0);
+      const sum = rows.reduce((a, r) => a + r.kw, 0);
+      const peak = sum * S.sim[i] / 100;
+      const avail = Math.max(0, S.bess.usable - S.bess.reserve);
+      const dis = S.bess.win > 0 ? Math.min(S.bess.max, avail / S.bess.win) : 0;
+      const net = Math.max(0, peak - dis);
+      const bill = kwh * S.set.price / 100;
+      return {
+        rows,
+        kwh,
+        sum,
+        peak,
+        avail,
+        dis,
+        net,
+        over: net - S.set.cap,
+        bill,
+        hh: S.set.hh > 0 ? bill / S.set.hh : 0
+      };
+    }
+
+    function work(i) {
+      const c = calc(i);
+      return `${S.sn[i]}\n\nEnergy\n` +
+        c.rows.map(r => `${r.n}: ${f1(r.kw)} kW × ${r.h} h × ${r.d} days = ${f0(r.mo)} kWh`).join('\n') +
+        `\nTotal = ${f0(c.kwh)} kWh\n\nGrid peak\nCombined power = ${f1(c.sum)} kW\n× ${S.sim[i]}% running together = ${f1(c.peak)} kW\nBattery: ${S.bess.usable} − ${S.bess.reserve} = ${f1(c.avail)} kWh available\nDischarge = smaller of ${S.bess.max} kW and ${f1(c.avail)} ÷ ${S.bess.win} h = ${f1(c.dis)} kW\nGrid peak = ${f1(c.peak)} − ${f1(c.dis)} = ${f1(c.net)} kW against a ${S.set.cap} kW limit\n\nBill\n${f0(c.kwh)} kWh × ${S.set.price} p ÷ 100 = ${gbp(c.bill)}\nPer household = ${gbp(c.bill)} ÷ ${S.set.hh} = £${f1(c.hh)}`;
+    }
+
+    function run() {
+      const w = [];
+      S.dev.forEach(x => {
+        if (x.kw < 0 || x.h < 0 || x.d < 0) w.push(x.n + ': values cannot be negative.');
+        if (x.h > 24) w.push(x.n + ': hours a day cannot be more than 24.');
+        if (x.d > 31) w.push(x.n + ': days a month cannot be more than 31.');
+      });
+      if (S.bess.reserve > S.bess.usable) w.push('Battery: the reserve cannot be bigger than the usable capacity.');
+      if (S.set.cap <= 0) w.push('Building power limit must be above 0 kW.');
+      $('warn').innerHTML = w.join('<br>');
+      dash();
+    }
+
+    function dash() {
+      const c = calc(dsel), o = c.over > 0;
+      $('tabs').innerHTML = S.sn.map((s, i) => `<button data-d="${i}" aria-pressed="${i == dsel}">${s}</button>`).join('');
+      document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { dsel = +b.dataset.d; dash(); });
+
+      $('kpi').innerHTML =
+        `<div class="kpi"><span class="mut">Energy this month</span><b>${f0(c.kwh)} kWh</b></div>` +
+        `<div class="kpi"><span class="mut">Estimated bill</span><b>${gbp(c.bill)}</b><span class="small mut">£${f1(c.hh)} per household</span></div>` +
+        `<div class="kpi"><span class="mut">Highest demand from the grid</span><b>${f1(c.net)} kW</b><span class="status ${o ? 'badc' : 'okc'}">${o ? 'Over limit by ' + f1(c.over) + ' kW' : 'Within limit by ' + f1(-c.over) + ' kW'}</span></div>` +
+        `<div class="kpi"><span class="mut">Battery lowers the peak by</span><b>${f1(Math.min(c.dis, c.peak))} kW</b><span class="small mut">Peak without battery: ${f1(c.peak)} kW</span></div>`;
+
+      $('dv').innerHTML = [...c.rows].sort((a, b) => b.mo - a.mo).map(r => {
+        const p = c.kwh ? r.mo / c.kwh * 100 : 0;
+        return `<div class="hb"><span>${r.n}</span><div class="bar"><i style="width:${p}%"></i></div><em>${f0(r.mo)} kWh (${Math.round(p)}%)</em></div>`;
+      }).join('');
+
+      const all = S.sn.map((_, i) => calc(i));
+      const mb = Math.max(...all.map(a => a.bill)) || 1;
+      const mp = Math.max(S.set.cap, ...all.map(a => a.net)) * 1.1 || 1;
+
+      $('cmp').innerHTML =
+        '<p class="small mut" style="margin:0">Monthly bill</p>' +
+        all.map((a, i) => `<div class="hb"><span>${S.sn[i]}</span><div class="bar"><i style="width:${a.bill / mb * 100}%"></i></div><em>${gbp(a.bill)}</em></div>`).join('') +
+        `<p class="small mut" style="margin:12px 0 0">Grid peak against your ${S.set.cap} kW limit (line)</p>` +
+        all.map((a, i) => `<div class="hb"><span>${S.sn[i]}</span><div class="bar"><i class="${a.over > 0 ? 'o' : ''}" style="width:${Math.min(100, a.net / mp * 100)}%"></i><u style="left:${S.set.cap / mp * 100}%"></u></div><em>${f1(a.net)} kW</em></div>`).join('');
+
+      $('work').textContent = work(dsel);
+    }
+
+    $('reset').onclick = () => { S = EX(); build(); run(); };
+
+    const sm = c => ({
+      energyKwh: Math.round(c.kwh),
+      gridPeakKw: +c.net.toFixed(1),
+      limitKw: S.set.cap,
+      overLimitByKw: +Math.max(0, c.over).toFixed(1),
+      billGBP: Math.round(c.bill),
+      perHouseholdGBP: +c.hh.toFixed(1),
+      batteryCutKw: +Math.min(c.dis, c.peak).toFixed(1),
+      devices: c.rows.map(r => ({
+        name: r.n,
+        kw: +r.kw.toFixed(1),
+        hoursPerDay: r.h,
+        daysPerMonth: r.d,
+        kwh: Math.round(r.mo)
+      }))
+    });
+
+    const plan = () => ({
+      pricePencePerKwh: S.set.price,
+      households: S.set.hh,
+      battery: S.bess,
+      scenarios: S.sn.map((n, i) => ({
+        name: n,
+        runningTogetherPercent: S.sim[i],
+        ...sm(calc(i))
+      }))
+    });
+
+    function whatIf(a) {
+      const keep = S;
+      S = JSON.parse(JSON.stringify(S));
+      try {
+        let i = S.sn.findIndex(n => n.toLowerCase().includes(String(a.scenario || 'baseline').toLowerCase()));
+        if (i < 0) i = 0;
+        (a.changes || []).forEach(ch => {
+          const j = S.dev.findIndex(d => d.n.toLowerCase().includes(String(ch.device).toLowerCase()));
+          if (j >= 0 && isFinite(ch.powerPercent)) S.pct[i][j] = ch.powerPercent;
+        });
+        if (isFinite(a.runningTogetherPercent)) S.sim[i] = a.runningTogetherPercent;
+        if (isFinite(a.batteryMaxDischargeKw)) S.bess.max = a.batteryMaxDischargeKw;
+        return { scenario: S.sn[i], ...sm(calc(i)) };
+      } finally {
+        S = keep;
+      }
+    }
+
+    build();
+    run();
+
+    (async () => {
+      let sample = null;
+      try {
+        sample = typeof claude !== 'undefined' ? await claude.use('sample') : null;
+      } catch (e) {}
+
+      if (!sample) {
+        $('ans').textContent = 'The assistant is available when this page is opened in Claude.';
+        $('ans').style.display = 'block';
+        $('ask').disabled = true;
+        $('q').disabled = true;
+        return;
+      }
+
+      [
+        'Which scenario should I worry about, and why?',
+        'What if we cut EV charging to 70%?',
+        'How can we avoid going over the limit?'
+      ].forEach(t => {
+        const b = document.createElement('button');
+        b.textContent = t;
+        b.onclick = () => { $('q').value = t; go(); };
+        $('sug').appendChild(b);
+      });
+
+      let ac = null;
+      async function go() {
+        const q = $('q').value.trim();
+        if (!q) return;
+        ac && ac.abort();
+        ac = new AbortController();
+        $('ask').disabled = true;
+        $('stop').hidden = false;
+        $('ans').textContent = 'Thinking…';
+
+        const tools = [
+          {
+            name: 'get_plan',
+            description: 'Current devices, battery, price, and computed results for all three scenarios.',
+            inputSchema: { type: 'object', properties: {} },
+            execute: () => plan()
+          },
+          {
+            name: 'what_if',
+            description: 'Test a change in one scenario without saving it. Returns energy, grid peak, bill and limit check.',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                scenario: { type: 'string', description: 'Baseline, Efficiency upgrade or Peak stress' },
+                changes: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      device: { type: 'string', description: 'HVAC, EV, machinery or lighting' },
+                      powerPercent: { type: 'number', description: 'New power as a percent of normal' }
+                    }
+                  }
+                },
+                runningTogetherPercent: { type: 'number' },
+                batteryMaxDischargeKw: { type: 'number' }
+              }
+            },
+            execute: a => whatIf(a)
+          }
+        ];
+
+        const p = 'You are GridShift’s energy planning assistant for a UK high-rise building operator. Use plain British English, short sentences, and always say why. Call get_plan for current data and what_if to test changes. Never invent numbers: quote tool results, and show simple working such as kW × hours × days. Money is in £. Keep the answer under 150 words and end with one clear action. Question: ' + q;
+
+        try {
+          await sample(p, {
+            tools,
+            cache: false,
+            signal: ac.signal,
+            onText: ({ text }) => { $('ans').textContent = text; }
+          });
+        } catch (e) {
+          if (e && e.code !== 'aborted') {
+            $('ans').textContent = e && e.code === 'not_granted'
+              ? 'Permission was declined, so the assistant is switched off for this visit.'
+              : 'Sorry, the assistant could not answer just now. Try again in a moment.';
+          }
+        } finally {
+          $('ask').disabled = false;
+          $('stop').hidden = true;
+        }
+      }
+
+      $('ask').onclick = go;
+      $('q').onkeydown = e => { if (e.key === 'Enter') go(); };
+      $('stop').onclick = () => ac && ac.abort();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+file,field,description,unit,provenance
+annual_baseline_hourly_2018.csv,(all columns),"Full year 2018, 8760 hours: inputs plus baseline battery and grid results; includes both DST days",various,Mixed (see sources)
+scenario_inputs_hourly.csv,scenario,"normal (9-15 Jul 2018), heatwave (16-22 Jul 2018), grid_restriction (heatwave week + blackout)",text,Scenario assumption
+scenario_inputs_hourly.csv,interval_end_utc,"End of the hourly interval, UTC (use as the key)",timestamp,n/a
+scenario_inputs_hourly.csv,interval_end_local,"End of the hourly interval, America/Chicago with offset",timestamp,n/a
+scenario_inputs_hourly.csv,day / hour_ending_local,Day of week; local hour ending 1 to 24,text / integer,n/a
+scenario_inputs_hourly.csv,temperature_c,Outdoor temperature at DFW Airport,C,Measured (NOAA LCD)
+scenario_inputs_hourly.csv,temperature_interpolated,True if the NOAA hour was missing and interpolated,boolean,n/a
+scenario_inputs_hourly.csv,hvac_kw,HVAC load: ComStock HVAC shape scaled to 220 kW,kW,Modelled (NREL ComStock)
+scenario_inputs_hourly.csv,lighting_kw,Lighting load: ComStock lighting shape scaled to 60 kW,kW,Modelled (NREL ComStock)
+scenario_inputs_hourly.csv,production_kw,"Production machinery, shift schedule",kW,Estimate
+scenario_inputs_hourly.csv,ev_kw,"EV charging, workplace arrival schedule",kW,Estimate
+scenario_inputs_hourly.csv,other_kw,Other / unmetered: ComStock equipment shape scaled to 25 kW,kW,Modelled (NREL ComStock)
+scenario_inputs_hourly.csv,solar_kw,"Solar AC output, 300 kW DC system",kW,"Modelled (NREL PVWatts, typical year)"
+scenario_inputs_hourly.csv,site_load_kw,Sum of the five device loads (F03),kW,Calculated
+scenario_inputs_hourly.csv,critical_load_kw,Load that must stay on in a blackout,kW,Scenario assumption
+golden_week_outputs_hourly.csv,blackout,True if the hour is inside the blackout window,boolean,Scenario assumption
+golden_week_outputs_hourly.csv,load_served_kw / load_shed_kw,Load supplied; non-critical load switched off in blackout,kW,Calculated
+golden_week_outputs_hourly.csv,solar_curtailed_kw,Solar lost because it cannot run without the grid,kW,Calculated
+golden_week_outputs_hourly.csv,battery_charge_kw / battery_discharge_kw,Battery power flows,kW,Calculated
+golden_week_outputs_hourly.csv,soc_start_kwh / soc_end_kwh / soc_end_pct,Battery energy at start and end of the hour (F05),kWh / %,Calculated
+golden_week_outputs_hourly.csv,grid_import_kw / grid_import_kwh,Planned grid import (F06) and its energy (F02); 0 in blackout,kW / kWh,Calculated
+golden_week_outputs_hourly.csv,export_kw,Solar sent to the grid,kW,Calculated
+golden_week_outputs_hourly.csv,over_capacity_kw,Import above the 600 kW connection capacity (F07),kW,Calculated
+golden_week_outputs_hourly.csv,unserved_kw,Critical load not met during blackout (F07),kW,Calculated
+golden_week_outputs_hourly.csv,energy_cost_usd,Hourly energy cost (F10),USD,Calculated
+scenario_summary.csv,est_billing_peak_kw_F08,Highest hourly import x 1.10,kW,Calculated
+scenario_summary.csv,ratchet_floor_kw,80% of the highest billed peak in the prior 11 months,kW,Calculated
+scenario_summary.csv,billing_kw_F09,"max(F08, ratchet floor)",kW,Calculated
+scenario_summary.csv,monthly_demand_charge_usd_F11,Billing kW x demand charge rate,USD,Calculated
+scenario_summary.csv,(other columns),"Weekly totals, temperatures and counts for the headline strip",various,Calculated
+bill_history.csv,billed_peak_kw_15min / energy_kwh,"Monthly billed peak and energy, Jul 2017 to Jun 2018",kW / kWh,Modelled from 2018 data (2017 months use 2018 as proxy)
+bill_history.csv,power_factor,Power factor at the monthly peak,ratio,Assumption
+meter_feed_raw.csv,import_kw / export_kw,Raw hourly main-meter readings (normal week) with planted issues,kW,Calculated stand-in for Metered
+validation_report.csv,check / passed / detail,Playbook Step 4 checks run on this dataset,text,Calculated
